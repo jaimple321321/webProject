@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>海洋如何影响我们 - 数字展览馆</title>
+    <style>
+        /* 基础样式重置 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        }
+
+        body {
+            background-color: #0d1b2a;
+            color: #ffffff;
+            overflow: hidden; /* 隐藏原生滚动条 */
+            width: 100vw;
+            height: 100vh;
+        }
+
+        /* ----- 独立的长图背景层 ----- */
+        #parallax-bg {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100vw;
+            height: 300vh; /* 3倍屏幕高度，容纳完整长图 */
+            
+            /* 使用冰山长图 */
+            background: linear-gradient(to bottom, 
+                rgba(13, 27, 42, 0.1) 0%,      
+                rgba(4, 15, 30, 0.4) 33%,      
+                rgba(0, 5, 15, 0.8) 66%,       
+                rgba(0, 0, 0, 0.98) 100%       
+            ),
+            url('https://i.postimg.cc/bNyMXPHz/Iceberg.png') center top/cover no-repeat;
+            
+            z-index: 1;
+        }
+
+        /* ----- 界面容器 ----- */
+        #ui-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            z-index: 2;
+        }
+
+        /* 每个垂直分屏都重叠在一起，通过 JS 控制显示和进出动画 */
+        .vertical-section {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100vw;
+            height: 100vh;
+            display: none; /* 默认隐藏 */
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px 20px;
+            opacity: 0;
+        }
+
+        /* 初始状态下显示第一页 */
+        #section-0 {
+            display: flex;
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* --- 第一页样式 --- */
+        #section-0 h1 {
+            font-size: 5rem;
+            margin-bottom: 20px;
+            text-align: center;
+            letter-spacing: 4px;
+            text-shadow: 0 5px 15px rgba(0,0,0,0.8);
+        }
+        
+        #section-0 .subtitle {
+            font-size: 1.5rem;
+            color: #e0f2fe;
+            margin-bottom: 60px;
+            letter-spacing: 2px;
+            text-shadow: 0 2px 5px rgba(0,0,0,0.8);
+        }
+
+        /* --- 第二页 (展览卡片) --- */
+        .cards-container {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+            max-width: 1200px;
+        }
+
+        .card {
+            width: 150px;
+            height: 220px;
+            background-color: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 15px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: flex-end;
+            padding: 15px;
+            position: relative;
+            overflow: hidden;
+            background-size: cover;
+            background-position: center;
+            pointer-events: auto;
+        }
+
+        .card:hover {
+            transform: translateY(-10px) scale(1.05);
+            box-shadow: 0 10px 20px rgba(0, 200, 255, 0.4);
+            border-color: rgba(255, 255, 255, 0.9);
+            z-index: 11;
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            bottom: 0; left: 0; right: 0; height: 60%;
+            background: linear-gradient(transparent, rgba(0,0,0,0.9));
+            z-index: 1;
+        }
+
+        .card-title {
+            position: relative;
+            z-index: 2;
+            font-weight: bold;
+            font-size: 1.1rem;
+            text-align: center;
+            width: 100%;
+            text-shadow: 1px 1px 3px #000;
+        }
+
+        /* --- 第三页 (深海) --- */
+        #section-2 h2 {
+            font-size: 3rem;
+            margin-bottom: 20px;
+            text-shadow: 0 0 20px rgba(0, 150, 255, 0.5);
+        }
+        #section-2 p {
+            font-size: 1.2rem;
+            max-width: 600px;
+            text-align: center;
+            line-height: 1.8;
+            color: #a0aec0;
+        }
+
+        /* ----- 导航箭头及动画 ----- */
+        .scroll-arrow {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 40px;
+            height: 40px;
+            cursor: pointer;
+            opacity: 0.7;
+            transition: opacity 0.3s;
+            z-index: 20;
+        }
+        .scroll-arrow:hover { opacity: 1; }
+        
+        .scroll-arrow::before, .scroll-arrow::after {
+            content: '';
+            position: absolute;
+            top: 20%;
+            width: 20px;
+            height: 3px;
+            background-color: white;
+            border-radius: 2px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.5);
+        }
+        
+        .arrow-down { bottom: 40px; animation: bounceDown 2s infinite; }
+        .arrow-down::before { left: 4px; transform: rotate(45deg); }
+        .arrow-down::after { right: 4px; transform: rotate(-45deg); }
+
+        .arrow-up { top: 40px; animation: bounceUp 2s infinite; }
+        .arrow-up::before { left: 4px; transform: rotate(-45deg); }
+        .arrow-up::after { right: 4px; transform: rotate(45deg); }
+
+        @keyframes bounceDown {
+            0%, 20%, 50%, 80%, 100% { transform: translate(-50%, 0); }
+            40% { transform: translate(-50%, -15px); }
+            60% { transform: translate(-50%, -7px); }
+        }
+        @keyframes bounceUp {
+            0%, 20%, 50%, 80%, 100% { transform: translate(-50%, 0); }
+            40% { transform: translate(-50%, 15px); }
+            60% { transform: translate(-50%, 7px); }
+        }
+
+        /* ----- 详情页 (滑动视图) 样式 ----- */
+        #detail-view {
+            display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background-color: #000; z-index: 100; overflow: hidden;
+        }
+        .slider-container { display: flex; width: 100%; height: 100%; transition: transform 0.6s cubic-bezier(0.25, 1, 0.5, 1); }
+        .slide { min-width: 100vw; height: 100vh; background-size: cover; background-position: center; position: relative; }
+        .half-overlay { position: absolute; top: 0; left: 0; width: 50%; height: 100%; background-color: rgba(0, 0, 0, 0.75); backdrop-filter: blur(8px); display: flex; flex-direction: column; justify-content: center; padding: 80px; }
+        .detail-title { font-size: 2.8rem; margin-bottom: 30px; line-height: 1.3; }
+        .detail-content { font-size: 1.2rem; line-height: 1.8; color: #d1d5db; }
+        .controls { position: absolute; bottom: 40px; left: 50px; display: flex; gap: 15px; z-index: 10; }
+        .nav-btn, .back-btn { padding: 12px 25px; font-size: 1rem; color: white; background-color: rgba(255,255,255,0.1); border: 1px solid white; border-radius: 30px; cursor: pointer; transition: all 0.3s; backdrop-filter: blur(5px); }
+        .nav-btn:hover, .back-btn:hover { background-color: white; color: black; }
+        .nav-btn:disabled { opacity: 0.3; cursor: not-allowed; background-color: transparent; color: white; }
+        .top-back-btn { position: absolute; top: 40px; left: 50px; z-index: 10; }
+        .pagination { position: absolute; bottom: 50px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; z-index: 10; }
+        .dot { width: 12px; height: 12px; background-color: rgba(255,255,255,0.3); border-radius: 50%; cursor: pointer; transition: 0.3s; }
+        .dot.active { background-color: white; transform: scale(1.2); }
+
+    </style>
+</head>
+<body>
+
+    <div id="parallax-bg"></div>
+
+    <div id="ui-container">
+        
+        <div class="vertical-section" id="section-0">
+            <h1>海洋如何影响我们</h1>
+            <div class="subtitle">向下探索，潜入深蓝的秘密</div>
+            <div class="scroll-arrow arrow-down" onclick="startTransition(1)"></div>
+        </div>
+
+        <div class="vertical-section" id="section-1">
+            <div class="scroll-arrow arrow-up" onclick="startTransition(0)"></div>
+            <div class="cards-container" id="cards-container"></div>
+            <div class="scroll-arrow arrow-down" onclick="startTransition(2)"></div>
+        </div>
+
+        <div class="vertical-section" id="section-2">
+            <div class="scroll-arrow arrow-up" onclick="startTransition(1)"></div>
+            <h2>深渊：未知的最后边疆</h2>
+            <p>人类对深海的了解，甚至不如对月球表面的了解多。<br>在这片没有阳光的漆黑中，海洋正以它独有的方式维系着整个地球的生态平衡与未来。</p>
+        </div>
+
+    </div>
+
+    <div id="detail-view">
+        <button class="back-btn top-back-btn" onclick="closeDetailView()">< 返回大厅</button>
+        <div class="slider-container" id="slider-container"></div>
+        <div class="controls" id="slider-controls">
+            <button class="nav-btn" id="prev-btn" onclick="changeSlide(-1)">上一页</button>
+            <button class="nav-btn" id="next-btn" onclick="changeSlide(1)">下一页</button>
+        </div>
+        <div class="pagination" id="pagination"></div>
+    </div>
+
+    <script>
+        // ================= 核心：交错式动画引擎 =================
+        let currentSection = 0;
+        const totalSections = 3;
+        let isAnimating = false; // 防抖锁
+
+        window.addEventListener('wheel', (e) => {
+            if(document.getElementById('detail-view').style.display === 'block') return;
+            if (isAnimating) return;
+            
+            if (e.deltaY > 50 && currentSection < totalSections - 1) {
+                startTransition(currentSection + 1);
+            } else if (e.deltaY < -50 && currentSection > 0) {
+                startTransition(currentSection - 1);
+            }
+        });
+
+        function startTransition(targetIndex) {
+            if (isAnimating || targetIndex === currentSection) return;
+            isAnimating = true;
+
+            const currentEl = document.getElementById(`section-${currentSection}`);
+            const targetEl = document.getElementById(`section-${targetIndex}`);
+            const bgEl = document.getElementById('parallax-bg');
+            const isGoingDown = targetIndex > currentSection;
+
+            // 阶段 1：当前界面淡出
+            currentEl.style.transition = "transform 0.5s ease-in, opacity 0.5s ease-in";
+            currentEl.style.transform = isGoingDown ? "translateY(-100px)" : "translateY(100px)";
+            currentEl.style.opacity = "0";
+
+            setTimeout(() => {
+                currentEl.style.display = "none"; 
+
+                // 阶段 2：背景滑动
+                bgEl.style.transition = "transform 1.2s cubic-bezier(0.645, 0.045, 0.355, 1)";
+                bgEl.style.transform = `translateY(-${targetIndex * 100}vh)`;
+
+                setTimeout(() => {
+                    // 阶段 3：新界面进入
+                    targetEl.style.display = "flex";
+                    targetEl.style.transition = "none";
+                    targetEl.style.transform = isGoingDown ? "translateY(100px)" : "translateY(-100px)";
+                    targetEl.style.opacity = "0";
+
+                    targetEl.offsetHeight; 
+
+                    targetEl.style.transition = "transform 0.6s ease-out, opacity 0.6s ease-out";
+                    targetEl.style.transform = "translateY(0)";
+                    targetEl.style.opacity = "1";
+
+                    setTimeout(() => {
+                        currentSection = targetIndex;
+                        isAnimating = false;
+                    }, 600);
+
+                }, 800); 
+
+            }, 500); 
+        }
+
+        // ================= 恢复完整的展览馆数据 =================
+        const exhibitionData = [
+            {
+                title: "气候调节",
+                thumbnail: "https://images.unsplash.com/photo-1563804860181-e22119eb4718?auto=format&fit=crop&w=400&q=80",
+                pages: [
+                    {
+                        title: "1. 气候梗概：地球的超级恒温器",
+                        content: "海洋是地球上最大的热量和碳汇。它吸收了人类活动产生的大约25%的二氧化碳，以及气候系统中90%以上的过剩热量。如果没有海洋的缓冲，地球的平均温度将会比现在高得多。海洋通过水汽蒸发驱动了全球的水循环，决定了大陆上的降雨和干旱。",
+                        image: "https://images.unsplash.com/photo-1611273426858-450d8e3c9fce?auto=format&fit=crop&w=1920&q=80"
+                    },
+                    {
+                        title: "2. 太阳能的吸收与分配：比热容的秘密",
+                        content: "地球接收的主要能量来自太阳。当太阳辐射到达地球时，一部分被大气层反射，而绝大多数则穿透大气被地表（尤其是广阔的海洋）吸收。<br><br>海水的比热容大约是空气的4倍！这意味着，要升高相同的温度，海洋需要吸收比大气多得多的热量。正因如此，海洋成了一个巨大的“热量储存库”。",
+                        image: "https://images.unsplash.com/photo-1559128010-7c1ad6e1b6a5?auto=format&fit=crop&w=1920&q=80"
+                    },
+                    {
+                        title: "3. 暖流的恩赐：墨西哥湾暖流",
+                        content: "洋流是海洋中的“高速公路”，而暖流则是这条路上的输热管道。以著名的墨西哥湾暖流为例，它携带大量温暖的赤道海水向北大西洋奔腾。这股强大的暖流就像一个巨型暖气片，让高纬度的西欧和北欧地区免于陷入极寒。",
+                        image: "https://images.unsplash.com/photo-1454496522488-7a8e488e8606?auto=format&fit=crop&w=1920&q=80"
+                    },
+                    {
+                        title: "4. 寒流的重塑：秘鲁寒流",
+                        content: "与暖流相反，寒流将极地或深海的冰冷海水带向低纬度。秘鲁寒流是世界上最强大的寒流之一，它沿着南美洲西海岸向北流动。虽然它让沿岸气候变得极其干燥，但它同时也引发了强烈的“上升流”，滋养了海量的浮游生物，孕育了秘鲁渔场。",
+                        image: "https://images.unsplash.com/photo-1568430462989-44163eb17ab2?auto=format&fit=crop&w=1920&q=80"
+                    }
+                ]
+            },
+            {
+                title: "海洋生态",
+                thumbnail: "https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=400&q=80",
+                pages: [
+                    {
+                        title: "生物生态：深蓝中的生存法则",
+                        content: "从阳光普照的表层带到漆黑一片的深海热泉，海洋孕育了无数生命。处于底层的磷虾养活了地球上最大的动物——蓝鲸；而在深海中，有些生物甚至不依赖阳光，而是依靠海底火山口的化学物质进行“化能合成”来维持生命。",
+                        image: "https://images.unsplash.com/photo-1548811272-3ab8385d0dcb?auto=format&fit=crop&w=1920&q=80"
+                    },
+                    {
+                        title: "植物生态：隐形的制氧工厂",
+                        content: "海洋不仅仅是蓝色的，更是“绿色”的。核心力量是微小的浮游植物。这些肉眼不可见的微小生物，通过光合作用产生了地球上超过50%的氧气。广袤的海草床和巨藻森林不仅是海洋动物的育苗场，也是极其高效的碳吸收器。",
+                        image: "https://images.unsplash.com/photo-1546026423-cc4642628d2b?auto=format&fit=crop&w=1920&q=80"
+                    },
+                    {
+                        title: "珊瑚生态：海底的热带雨林",
+                        content: "珊瑚礁虽然只占据了不到1%的海洋面积，却庇护着超过25%的海洋物种。它们是由微小的珊瑚虫经过千百年积累钙质骨骼而形成的壮丽奇观。然而，海水变暖导致的“珊瑚白化”，正让这些海底雨林面临前所未有的生存危机。",
+                        image: "https://images.unsplash.com/photo-1506461883276-594a12b11ac3?auto=format&fit=crop&w=1920&q=80"
+                    }
+                ]
+            },
+            {
+                title: "对人类的影响",
+                thumbnail: "https://images.unsplash.com/photo-1499793983690-e29da59ef1c2?auto=format&fit=crop&w=400&q=80",
+                pages: [
+                    {
+                        title: "沿海文明的建立与繁荣",
+                        content: "追溯历史，世界上最伟大的文明和最繁华的大都市几乎都依水而建。海洋提供了天然的防御、丰富的食物和最便捷的交通。从地中海的航海贸易网络，到东方的海上丝绸之路，港口城市成为了文化碰撞、技术交流和财富聚集的中心。",
+                        image: "https://images.unsplash.com/photo-1516483638261-f40af5ffce75?auto=format&fit=crop&w=1920&q=80"
+                    },
+                    {
+                        title: "沿海建筑：与风浪共舞的智慧",
+                        content: "在海边生存，意味着要面对潮汐和盐腐蚀的考验。东南亚的高脚屋可以有效应对涨潮和风暴潮；地中海沿岸常见的纯白厚墙建筑不仅能反射强烈的阳光，还能抵御海风的侵蚀。",
+                        image: "https://images.unsplash.com/photo-1512453979798-5ea266f8880c?auto=format&fit=crop&w=1920&q=80"
+                    },
+                    {
+                        title: "填海造陆：向大海索要空间",
+                        content: "随着人口增长，沿海土地变得寸土寸金。从荷兰著名的“圩田系统”（通过堤坝和风车排干海水），到阿联酋迪拜的棕榈岛，人类不断重塑着海岸线。然而，这不仅是工程奇迹，也带来了巨大的生态争议。",
+                        image: "https://images.unsplash.com/photo-1506109968494-1a3b156715f2?auto=format&fit=crop&w=1920&q=80"
+                    },
+                    {
+                        title: "特别建筑：信仰与生存的信标",
+                        content: "<strong>水手之家：</strong>在大航海时代，为远航归来的水手提供食宿和医疗。<br><br><strong>守望灯塔：</strong>矗立在狂风怒涛中的灯塔，是航海者的生命之光。<br><br><strong>潮汐磨坊：</strong>早期沿海居民利用潮汐落差来驱动水车，是人类最早利用海洋可再生能源的典范。",
+                        image: "https://images.unsplash.com/photo-1582967788606-a171c1080cb0?auto=format&fit=crop&w=1920&q=80"
+                    }
+                ]
+            },
+            { title: "海洋资源", thumbnail: "https://images.unsplash.com/photo-1582967788606-a171c1080cb0?auto=format&fit=crop&w=400&q=80", pages: [{ title: "海洋资源", content: "广阔的海洋蕴藏着丰富的生物资源、矿产资源和空间资源...", image: "https://images.unsplash.com/photo-1584936655183-146313b28b80?auto=format&fit=crop&w=1920&q=80" }] },
+            { title: "科学探索", thumbnail: "https://images.unsplash.com/photo-1584936655183-146313b28b80?auto=format&fit=crop&w=400&q=80", pages: [{ title: "科学探索", content: "深潜器、无人遥控潜水器等高科技装备正带领我们揭开深海的面纱...", image: "https://images.unsplash.com/photo-1532187655462-8e10d2940ba0?auto=format&fit=crop&w=1920&q=80" }] },
+            { title: "人类健康", thumbnail: "https://images.unsplash.com/photo-1532187655462-8e10d2940ba0?auto=format&fit=crop&w=400&q=80", pages: [{ title: "人类健康", content: "海洋生物不仅是优质蛋白质的来源，许多抗癌、抗菌的新型药物也提取自海洋生物...", image: "https://images.unsplash.com/photo-1621451537084-482c73073e0f?auto=format&fit=crop&w=1920&q=80" }] },
+            { title: "环境挑战", thumbnail: "https://images.unsplash.com/photo-1621451537084-482c73073e0f?auto=format&fit=crop&w=400&q=80", pages: [{ title: "环境挑战", content: "微塑料污染、海水酸化以及过度捕捞正在打破海洋原本脆弱的生态平衡...", image: "https://images.unsplash.com/photo-1563804860181-e22119eb4718?auto=format&fit=crop&w=1920&q=80" }] }
+        ];
+
+        let currentSectionData = null;
+        let currentSlideIndex = 0;
+
+        const container = document.getElementById('cards-container');
+        exhibitionData.forEach((item, index) => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            card.style.backgroundImage = `url('${item.thumbnail}')`;
+            card.innerHTML = `<div class="card-title">${index + 1}. ${item.title}</div>`;
+            card.onclick = () => openExhibition(item);
+            container.appendChild(card);
+        });
+
+        function openExhibition(item) {
+            currentSectionData = item;
+            currentSlideIndex = 0;
+            const sliderContainer = document.getElementById('slider-container');
+            const pagination = document.getElementById('pagination');
+            sliderContainer.innerHTML = '';
+            pagination.innerHTML = '';
+
+            item.pages.forEach((page, index) => {
+                const slide = document.createElement('div');
+                slide.className = 'slide';
+                slide.style.backgroundImage = `url('${page.image}')`;
+                slide.innerHTML = `<div class="half-overlay"><h2 class="detail-title">${page.title}</h2><div class="detail-content">${page.content}</div></div>`;
+                sliderContainer.appendChild(slide);
+                const dot = document.createElement('div');
+                dot.className = 'dot';
+                dot.onclick = () => goToSlide(index);
+                pagination.appendChild(dot);
+            });
+
+            updateSliderUI();
+            const detailView = document.getElementById('detail-view');
+            detailView.style.display = 'block';
+            detailView.style.opacity = 0;
+            setTimeout(() => { detailView.style.transition = 'opacity 0.5s'; detailView.style.opacity = 1; }, 10);
+        }
+
+        function changeSlide(direction) {
+            const newIndex = currentSlideIndex + direction;
+            if (newIndex >= 0 && newIndex < currentSectionData.pages.length) {
+                currentSlideIndex = newIndex;
+                updateSliderUI();
+            }
+        }
+
+        function goToSlide(index) {
+            currentSlideIndex = index;
+            updateSliderUI();
+        }
+
+        function updateSliderUI() {
+            const sliderContainer = document.getElementById('slider-container');
+            const prevBtn = document.getElementById('prev-btn');
+            const nextBtn = document.getElementById('next-btn');
+            const dots = document.querySelectorAll('.dot');
+            const totalSlides = currentSectionData.pages.length;
+
+            sliderContainer.style.transform = `translateX(-${currentSlideIndex * 100}vw)`;
+            prevBtn.disabled = currentSlideIndex === 0;
+            nextBtn.disabled = currentSlideIndex === totalSlides - 1;
+            document.getElementById('slider-controls').style.display = totalSlides > 1 ? 'flex' : 'none';
+            dots.forEach((dot, index) => { dot.classList.toggle('active', index === currentSlideIndex); });
+        }
+
+        function closeDetailView() {
+            const detailView = document.getElementById('detail-view');
+            detailView.style.opacity = 0;
+            setTimeout(() => { detailView.style.display = 'none'; }, 500);
+        }
+    </script>
+</body>
+</html>
